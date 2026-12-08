@@ -26,3 +26,9 @@ def model_unavailable():
     app.dependency_overrides[is_model_loaded] = lambda: False
     yield
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def carpeta_agente_temporal(tmp_path, monkeypatch):
+    """Las pruebas no escriben en el registro real."""
+    monkeypatch.setattr("app.agent.registro.CARPETA", tmp_path / "agent_data")

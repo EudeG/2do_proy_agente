@@ -3,7 +3,9 @@ import json
 import httpx
 import pytest
 
+from app.agent import registro
 from app.agent.agente import atender
+from app.agent.aprobacion import leer_pendiente
 from app.agent.llm import ErrorLLM
 
 RESENA = "Llegó roto"
@@ -100,3 +102,14 @@ def test_falla_el_redactor_pero_conserva_la_puntuacion():
     r = atender(MENSAJE, llm, _api())
 
     assert (r.estado, r.estrellas, r.borrador) == ("error", 1, None)
+
+
+def test_la_solicitud_queda_registrada_y_pendiente():
+    llm = LLMFalso(_ruta("resena", RESENA), {"borrador": "Lo sentimos."})
+
+    r = atender(MENSAJE, llm, _api())
+
+    assert leer_pendiente(r.id).estado == "pendiente"
+    linea = (registro.CARPETA / "registro.jsonl").read_text(encoding="utf-8")
+    evento = json.loads(linea)
+    assert (evento["id"], evento["ruta"], len(evento["pasos"])) == (r.id, "resena", 3)

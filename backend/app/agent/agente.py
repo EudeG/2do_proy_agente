@@ -3,15 +3,18 @@
 Límite por mensaje: 1 decisión del router, 1 herramienta y 1 redacción.
 """
 import sys
+import uuid
 from typing import Literal
 
 import httpx
 from pydantic import BaseModel
 
+from app.agent.aprobacion import crear_pendiente
 from app.agent.especialistas import explicar_metricas, redactar_borrador
 from app.agent.llm import ClienteGemini, ErrorLLM
 from app.agent.metrics_tool import consultar_metricas
 from app.agent.prediction_tool import predecir_puntuacion
+from app.agent.registro import registrar
 from app.agent.router import enrutar
 
 UMBRAL_REVISION = 0.5  # confianza baja del modelo: avisar a la persona
@@ -34,6 +37,7 @@ class Paso(BaseModel):
 
 
 class RespuestaAgente(BaseModel):
+    id: str  # une la solicitud, su borrador y la decisión
     ruta: str
     estado: Literal["respondido", "pendiente_aprobacion", "error"]
     mensaje: str
@@ -49,14 +53,19 @@ def atender(
     texto: str, llm: ClienteGemini, transporte: httpx.BaseTransport | None = None
 ) -> RespuestaAgente:
     pasos: list[Paso] = []
+    id_solicitud = uuid.uuid4().hex[:8]
 
     def anotar(nombre: str, ok: bool, detalle: str) -> None:
         pasos.append(Paso(nombre=nombre, ok=ok, detalle=detalle))
 
     def responder(ruta: str, estado: str, mensaje: str, **datos) -> RespuestaAgente:
-        return RespuestaAgente(
-            ruta=ruta, estado=estado, mensaje=mensaje, pasos=pasos, **datos
+        respuesta = RespuestaAgente(
+            id=id_solicitud, ruta=ruta, estado=estado,
+            mensaje=mensaje, pasos=pasos, **datos,
         )
+        # Única salida del agente: aquí se registra todo.
+        registrar("solicitud", {"entrada": texto[:6000], **respuesta.model_dump()})
+        return respuesta
 
     try:
         decision = enrutar(texto, llm)
@@ -100,6 +109,10 @@ def atender(
         anotar("redactor", False, str(error))
         return responder(decision.ruta, "error", SIN_BORRADOR, **datos)
     anotar("redactor", True, "borrador creado")
+    crear_pendiente(
+        id_solicitud, decision.texto_resena,
+        prediccion.estrellas, prediccion.confianza, borrador,
+    )
 
     return responder(
         decision.ruta, "pendiente_aprobacion",
