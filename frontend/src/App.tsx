@@ -3,6 +3,7 @@ import { useState } from "react";
 import { obtenerPreprocesamiento, obtenerPrediccion } from "./services/reviews";
 import type { PreprocessResponse, PredictResponse } from "./services/reviews";
 
+import PanelAgente from "./components/PanelAgente";
 import PanelMetricas from "./components/PanelMetricas";
 
 const ETIQUETAS_METODO = {
@@ -126,6 +127,8 @@ function App() {
               su texto antes de realizar una predicción.
             </p>
           </header>
+
+          <PanelAgente />
 
           <section
             className="card border-0 shadow-sm mb-4"
