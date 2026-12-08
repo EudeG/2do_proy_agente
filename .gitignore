@@ -29,3 +29,6 @@ dist/
 
 
 recursos
+
+# Datos del agente (registro y borradores)
+agent_data/
